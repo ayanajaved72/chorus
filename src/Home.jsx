@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import StatusBoard from './StatusBoard'
 
 export default function Home({ member }) {
   const [household, setHousehold] = useState(null)
@@ -34,12 +35,7 @@ export default function Home({ member }) {
       <p style={{ fontSize: 32, letterSpacing: 4, margin: 0 }}>{household.invite_code}</p>
       <button onClick={copyCode}>{copied ? 'copied ✓' : 'copy code'}</button>
 
-      <h3>who's in</h3>
-      <ul>
-        {members.map((m) => (
-          <li key={m.id}>{m.display_name}{m.id === member.id ? ' (you)' : ''}</li>
-        ))}
-      </ul>
+       <StatusBoard member={member} />
 
       <h3>this week's chores</h3>
       <ul>
