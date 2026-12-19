@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import StatusBoard from './StatusBoard'
+import Chores from './Chores'
 
 export default function Home({ member }) {
   const [household, setHousehold] = useState(null)
@@ -37,14 +38,7 @@ export default function Home({ member }) {
 
        <StatusBoard member={member} />
 
-      <h3>this week's chores</h3>
-      <ul>
-        {chores.map((c) => (
-          <li key={c.chore_id}>
-            {c.chore_name}: {c.owner_member_id === member.id ? 'you' : c.owner_name}
-          </li>
-        ))}
-      </ul>
+        <Chores member={member} />
 
       <button onClick={() => supabase.auth.signOut()}>log out</button>
     </div>
