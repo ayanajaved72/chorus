@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import Icon from './Icons'
 
 function timeAgo(iso) {
   const mins = Math.floor((Date.now() - new Date(iso)) / 60000)
@@ -64,34 +65,44 @@ export default function BorrowInbox({ member, channelName }) {
     flash(error ? "didn't save, try again" : `marked ${req.item} as returned ✓`)
   }
 
-  if (incoming.length === 0 && owed.length === 0 && !message) return null
-
-  const card = { border: '1px solid #E8955F', borderRadius: 14, padding: 12, marginBottom: 10 }
+  if (incoming.length === 0 && owed.length === 0) {
+    return message ? <div className="toast" role="status">{message}</div> : null
+  }
 
   return (
-    <div style={{ marginBottom: 16 }}>
-      {message && <p style={{ color: '#2F9E6B' }}>{message}</p>}
-
+    <div className="stack" style={{ marginBottom: 8 }}>
       {owed.map((r) => (
-        <div key={r.id} style={card}>
-          <div style={{ fontWeight: 600 }}>{names[r.to_member]} wants this back: {r.item}</div>
-          <div style={{ fontSize: 13, opacity: 0.7 }}>asked {timeAgo(r.return_requested_at)}</div>
-          <button onClick={() => markReturned(r)} style={{ marginTop: 8 }}>i returned it</button>
+        <div key={r.id} className="card-alert">
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <span className="icon-box" style={{ background: 'var(--ping-bg)', color: 'var(--ping-ink)' }}><Icon name="borrow" /></span>
+            <div className="grow">
+              <div className="bold">{names[r.to_member]} wants this back: {r.item}</div>
+              <div className="small muted">asked {timeAgo(r.return_requested_at)}</div>
+            </div>
+          </div>
+          <button className="btn btn-dark btn-square" style={{ width: '100%', marginTop: 12 }} onClick={() => markReturned(r)}>i returned it</button>
         </div>
       ))}
 
       {incoming.map((r) => (
-        <div key={r.id} style={card}>
-          <div style={{ fontWeight: 600 }}>{names[r.from_member]} wants to borrow: {r.item}</div>
-          <div style={{ fontSize: 13, opacity: 0.7 }}>
-            {timeAgo(r.created_at)}{r.note ? ` · "${r.note}"` : ''}
+        <div key={r.id} className="card-alert">
+          <div className="row" style={{ alignItems: 'flex-start' }}>
+            <span className="icon-box" style={{ background: 'var(--ping-bg)', color: 'var(--ping-ink)' }}><Icon name="borrow" /></span>
+            <div className="grow">
+              <div className="bold">{names[r.from_member]} wants to borrow: {r.item}</div>
+              <div className="small muted">
+                {timeAgo(r.created_at)}{r.note ? ` · "${r.note}"` : ''}
+              </div>
+            </div>
           </div>
-          <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-            <button onClick={() => answer(r, 'yes')}>yes, go for it</button>
-            <button onClick={() => answer(r, 'no')}>not this time</button>
+          <div className="grid-2" style={{ marginTop: 12 }}>
+            <button className="btn btn-square" onClick={() => answer(r, 'yes')}>yes, go for it</button>
+            <button className="btn btn-square btn-outline" onClick={() => answer(r, 'no')}>not this time</button>
           </div>
         </div>
       ))}
+
+      {message && <div className="toast" role="status">{message}</div>}
     </div>
   )
 }

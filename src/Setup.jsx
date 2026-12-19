@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from './supabaseClient'
+import Icon from './Icons'
 
 const DEFAULT_CHORES = [
   { name: 'Trash', icon: 'trash', rotation_offset: 0 },
@@ -12,6 +13,11 @@ function cleanCode(raw) {
   const c = raw.toUpperCase().replace(/[^A-Z0-9]/g, '')
   return c.length === 6 ? `${c.slice(0, 3)}-${c.slice(3)}` : raw.toUpperCase().trim()
 }
+
+const MODES = [
+  { id: 'create', title: 'start a new apartment', sub: 'set it up and invite your roommates', icon: 'newHome' },
+  { id: 'join', title: 'join with a code', sub: 'a roommate already set it up', icon: 'join' },
+]
 
 export default function Setup({ onDone }) {
   const [mode, setMode] = useState('create') // 'create' or 'join'
@@ -53,38 +59,52 @@ export default function Setup({ onDone }) {
   }
 
   return (
-    <div style={{ maxWidth: 360, margin: '60px auto', textAlign: 'left' }}>
-      <h1>nice to meet you</h1>
-      <p>is your apartment already on chorus?</p>
-
-      <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-        <button onClick={() => setMode('create')} disabled={mode === 'create'}>start a new apartment</button>
-        <button onClick={() => setMode('join')} disabled={mode === 'join'}>join with a code</button>
+    <form className="page-center" onSubmit={handleSubmit}>
+      <div className="stack" style={{ gap: 6 }}>
+        <h1>nice to meet you</h1>
+        <p className="muted" style={{ margin: 0, fontSize: 15 }}>is your apartment already on chorus?</p>
       </div>
 
-      <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <label>
+      <div className="stack" style={{ margin: '24px 0' }}>
+        {MODES.map((m) => (
+          <button type="button" key={m.id} className={`option ${mode === m.id ? 'selected' : ''}`}
+            onClick={() => { setMode(m.id); setError('') }} aria-pressed={mode === m.id}>
+            <span className="icon-box"><Icon name={m.icon} /></span>
+            <span className="grow">
+              <span className="bold" style={{ display: 'block', fontSize: 16 }}>{m.title}</span>
+              <span className="small muted">{m.sub}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="stack-lg">
+        <label className="field">
           your name
-          <input value={name} onChange={(e) => setName(e.target.value)} required style={{ width: '100%' }} />
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} required autoComplete="given-name" />
         </label>
 
         {mode === 'create' ? (
-          <label>
+          <label className="field">
             name your place
-            <input value={aptName} onChange={(e) => setAptName(e.target.value)} placeholder="e.g. the apartment" required style={{ width: '100%' }} />
+            <input className="input" value={aptName} onChange={(e) => setAptName(e.target.value)} placeholder="e.g. the apartment" required />
+            <span className="small hint">you'll get a code to send your roommates next</span>
           </label>
         ) : (
-          <label>
+          <label className="field">
             invite code
-            <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="K7Q-4PM" required style={{ width: '100%', fontSize: 24, letterSpacing: 4, textAlign: 'center' }} />
+            <input className="input input-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="K7Q-4PM" required autoCapitalize="characters" autoComplete="off" />
+            <span className="small hint">ask whoever set up the apartment</span>
           </label>
         )}
 
-        {error && <p style={{ color: 'tomato' }}>{error}</p>}
-        <button type="submit" disabled={loading}>
-          {loading ? '...' : mode === 'create' ? 'create & get invite code' : 'join apartment'}
-        </button>
-      </form>
-    </div>
+        {error && <p className="error">{error}</p>}
+      </div>
+
+      <div className="spacer" style={{ minHeight: 24 }} />
+      <button type="submit" className="btn btn-dark btn-block" disabled={loading}>
+        {loading ? '...' : mode === 'create' ? 'create & get invite code' : 'join apartment'}
+      </button>
+    </form>
   )
 }

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 
+// change `text` to rename a status; leave `key` alone (the database checks it)
 const PRESETS = [
-  { key: 'home', text: 'home', dot: '#2F9E6B' },
-  { key: 'studying', text: 'locked in', dot: '#4F46C8' },
-  { key: 'sleeping', text: 'sleeping', dot: '#8A8794' },
-  { key: 'out', text: 'out', dot: '#C98A12' },
-  { key: 'guests', text: 'people over', dot: '#C2477A' },
+  { key: 'home', text: 'home', hint: 'around, come say hi', dot: '#2F9E6B' },
+  { key: 'studying', text: 'locked in', hint: 'headphones on', dot: '#4F46C8' },
+  { key: 'sleeping', text: 'sleeping', hint: 'no knocking', dot: '#8A8794' },
+  { key: 'out', text: 'out', hint: 'not home right now', dot: '#C98A12' },
+  { key: 'guests', text: 'people over', hint: 'heads up, guests in the living room', dot: '#C2477A' },
 ]
 const CLEAR_OPTIONS = ['1h', '2h', 'tonight', 'never']
 
@@ -58,6 +59,11 @@ export default function StatusBoard({ member }) {
     return () => { supabase.removeChannel(channel) }
   }, [householdId])
 
+  function flash(text) {
+    setMessage(text)
+    setTimeout(() => setMessage(''), 2500)
+  }
+
   async function save(clear = false) {
     const usingCustom = custom.trim() !== ''
     const update = clear
@@ -68,59 +74,79 @@ export default function StatusBoard({ member }) {
           status_expires_at: expiryFor(clearAfter),
         }
     const { error } = await supabase.from('members').update(update).eq('id', member.id)
-    if (error) {
-      setMessage("didn't save, try again")
-      return
-    }
-    setMessage(clear ? 'status cleared' : 'status updated ✓')
+    if (error) return flash("didn't save, try again")
+    flash(clear ? 'status cleared' : 'status updated ✓')
     setEditing(false)
     setCustom('')
-    setTimeout(() => setMessage(''), 2500)
   }
 
+  // you first, then everyone else
+  const ordered = [...members.filter((m) => m.id === member.id), ...members.filter((m) => m.id !== member.id)]
+
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <h3>who's home</h3>
-        <button onClick={() => setEditing(!editing)}>{editing ? 'cancel' : 'set mine'}</button>
+    <section>
+      <div className="section-head" style={{ marginTop: 8 }}>
+        <h2>who's home</h2>
+        <button className="link-btn" onClick={() => {
+          // start from your current status when opening
+          const mine = members.find((m) => m.id === member.id)
+          if (!editing && mine && PRESETS.some((p) => p.key === mine.status_key)) setPicked(mine.status_key)
+          setEditing(!editing)
+        }}>{editing ? 'cancel' : 'set mine'}</button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-        {members.map((m) => (
-          <div key={m.id} style={{ border: '1px solid #444', borderRadius: 12, padding: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 600 }}>
-              <span style={{ width: 8, height: 8, borderRadius: 4, background: currentStatus(m) ? dotColor(m.status_key) : '#555' }} />
-              {m.id === member.id ? 'you' : m.display_name}
+      <div className="grid-3">
+        {ordered.map((m) => {
+          const s = currentStatus(m)
+          return (
+            <div key={m.id} className="status-card">
+              <div className="name">
+                <span className="dot" style={{ background: s ? dotColor(m.status_key) : '#C9C6BE' }} />
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.id === member.id ? 'you' : m.display_name}</span>
+              </div>
+              <div className="text">{s ?? 'no status'}</div>
             </div>
-            <div style={{ fontSize: 13, opacity: 0.75, marginTop: 4 }}>{currentStatus(m) ?? 'no status'}</div>
-          </div>
-        ))}
+          )
+        })}
       </div>
-
-      {message && <p style={{ color: '#2F9E6B' }}>{message}</p>}
 
       {editing && (
-        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {PRESETS.map((p) => (
-            <button key={p.key} onClick={() => { setPicked(p.key); setCustom('') }}
-              style={{ textAlign: 'left', border: picked === p.key && !custom ? '2px solid #4F46C8' : '1px solid #444' }}>
-              <span style={{ color: p.dot }}>●</span> {p.text}
-            </button>
-          ))}
-          <label>
+        <div className="stack" style={{ marginTop: 12 }}>
+          {PRESETS.map((p) => {
+            const selected = picked === p.key && !custom
+            return (
+              <button key={p.key} className={`option ${selected ? 'selected' : ''}`}
+                onClick={() => { setPicked(p.key); setCustom('') }} aria-pressed={selected}>
+                <span className="dot" style={{ background: p.dot, width: 10, height: 10, borderRadius: 5 }} />
+                <span className="grow">
+                  <span className="bold" style={{ display: 'block', fontSize: 15 }}>{p.text}</span>
+                  <span className="tiny muted">{p.hint}</span>
+                </span>
+              </button>
+            )
+          })}
+
+          <label className="field" style={{ marginTop: 8 }}>
             or write your own
-            <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. on a call till 3" style={{ width: '100%' }} />
+            <input className="input" value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="e.g. on a call till 3" />
           </label>
-          <div>
-            clear it after:{' '}
-            {CLEAR_OPTIONS.map((o) => (
-              <button key={o} onClick={() => setClearAfter(o)} disabled={clearAfter === o}>{o}</button>
-            ))}
+
+          <div className="field" style={{ marginTop: 8 }}>
+            clear it after
+            <div className="grid-4">
+              {CLEAR_OPTIONS.map((o) => (
+                <button key={o} className={`pill ${clearAfter === o ? 'active' : ''}`} style={{ borderRadius: 12, padding: 0, fontSize: 13 }}
+                  onClick={() => setClearAfter(o)} aria-pressed={clearAfter === o}>{o}</button>
+              ))}
+            </div>
           </div>
-          <button onClick={() => save()}>update status</button>
-          <button onClick={() => save(true)}>clear my status</button>
+
+          <button className="btn btn-dark btn-block" style={{ marginTop: 8 }} onClick={() => save()}>update status</button>
+          <button className="link-btn" style={{ alignSelf: 'center', color: 'var(--muted)' }} onClick={() => save(true)}>clear my status</button>
         </div>
       )}
-    </div>
+
+      {message && <div className="toast" role="status">{message}</div>}
+    </section>
   )
 }

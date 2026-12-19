@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import BorrowInbox from './BorrowInbox'
+import { avatarColor } from './Icons'
 
 const QUICK_PICKS = ['charger', 'umbrella', 'a pan', 'hair straightener', 'laundry pods']
 
@@ -28,6 +29,7 @@ export default function Borrow({ member }) {
   const h = member.household_id
   const [roommates, setRoommates] = useState([])
   const [names, setNames] = useState({})
+  const [order, setOrder] = useState({}) // member id -> rotation index, for avatar colors
   const [to, setTo] = useState(null)
   const [item, setItem] = useState('')
   const [note, setNote] = useState('')
@@ -45,6 +47,7 @@ export default function Borrow({ member }) {
     const others = everyone.filter((x) => x.id !== member.id)
     setRoommates(others)
     setNames(Object.fromEntries(everyone.map((x) => [x.id, x.display_name])))
+    setOrder(Object.fromEntries(everyone.map((x, i) => [x.id, i])))
     setTo((prev) => prev ?? others[0]?.id ?? null)
     // only show requests you sent or received
     setRequests((r.data ?? []).filter((x) => x.from_member === member.id || x.to_member === member.id))
@@ -103,65 +106,83 @@ export default function Borrow({ member }) {
 
   return (
     <div>
+      <p className="muted" style={{ margin: '6px 0 18px', fontSize: 15 }}>ask before you take it.</p>
+
       <BorrowInbox member={member} channelName={'inbox-borrow-' + h} />
 
-      <h2>can i borrow...</h2>
-      {message && <p style={{ color: '#2F9E6B' }}>{message}</p>}
-
-      <form onSubmit={send} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div>
-          ask:{' '}
-          {roommates.map((r) => (
-            <button type="button" key={r.id} onClick={() => setTo(r.id)} disabled={to === r.id}>
-              {r.display_name}
-            </button>
-          ))}
-          {roommates.length === 0 && <span style={{ opacity: 0.7 }}>no roommates yet. share your invite code!</span>}
+      <form onSubmit={send} className="stack-lg" style={{ marginTop: 8 }}>
+        <div className="field">
+          ask
+          {roommates.length === 0 ? (
+            <span className="small hint">no roommates yet. share your invite code from settings!</span>
+          ) : (
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {roommates.map((r) => (
+                <button type="button" key={r.id} className={`pill ${to === r.id ? 'active' : ''}`}
+                  onClick={() => setTo(r.id)} aria-pressed={to === r.id}>
+                  {r.display_name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
-        <label>
+        <label className="field">
           for
-          <input value={item} onChange={(e) => setItem(e.target.value)} placeholder="hair straightener, charger, a pan..." style={{ width: '100%' }} />
+          <input className="input" value={item} onChange={(e) => setItem(e.target.value)} placeholder="hair straightener, charger, a pan…" />
         </label>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: -10 }}>
           {QUICK_PICKS.map((q) => (
-            <button type="button" key={q} onClick={() => setItem(q)}>{q}</button>
+            <button type="button" key={q} className="chip" onClick={() => setItem(q)}>{q}</button>
           ))}
         </div>
 
-        <label>
-          note (optional)
-          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="back tonight, promise" style={{ width: '100%' }} />
+        <label className="field">
+          <span>note <span className="hint">(optional)</span></span>
+          <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="back tonight, promise" />
         </label>
 
-        <button type="submit" disabled={sending || !to || !item.trim()}>
-          {sending ? 'sending...' : to ? `send to ${names[to]}` : 'send'}
+        <button type="submit" className="btn btn-dark btn-block" disabled={sending || !to || !item.trim()}>
+          {sending ? 'sending…' : to ? `send to ${names[to]}` : 'send'}
         </button>
       </form>
 
-      {history.length > 0 && <h3>recent</h3>}
-      {history.map((r) => {
-        const fromMe = r.from_member === member.id
-        return (
-          <div key={r.id} style={{ borderBottom: '1px solid #333', padding: '8px 0' }}>
-            <div>
-              {fromMe
-                ? `you asked ${names[r.to_member]} for ${r.item}`
-                : `${names[r.from_member]} asked you for ${r.item}`}
-              {' · '}
-              <strong>{statusText(r, fromMe, names)}</strong>
-            </div>
-            <div style={{ fontSize: 13, opacity: 0.7 }}>{timeAgo(r.created_at)}</div>
-
-            {fromMe && r.state === 'yes' && (
-              <button onClick={() => markReturned(r)} style={{ marginTop: 6 }}>i returned it</button>
-            )}
-            {!fromMe && r.state === 'yes' && !r.return_requested_at && (
-              <button onClick={() => askBack(r)} style={{ marginTop: 6 }}>ask for it back</button>
-            )}
+      {history.length > 0 && (
+        <>
+          <div className="section-head"><h2>recent</h2></div>
+          <div>
+            {history.map((r) => {
+              const fromMe = r.from_member === member.id
+              const other = fromMe ? r.to_member : r.from_member
+              const color = avatarColor(order[other])
+              return (
+                <div key={r.id} className="history-item">
+                  <span className="avatar" style={{ background: color.bg, color: color.fg }}>
+                    {(names[other] ?? '?').charAt(0).toUpperCase()}
+                  </span>
+                  <div className="grow">
+                    <div style={{ fontSize: 14, lineHeight: 1.4 }}>
+                      {fromMe ? `you asked ${names[r.to_member]} for ${r.item}` : `${names[r.from_member]} asked you for ${r.item}`}
+                    </div>
+                    <div className="small" style={{ marginTop: 2 }}>
+                      <span className="bold">{statusText(r, fromMe, names)}</span>
+                      <span className="muted"> · {timeAgo(r.created_at)}</span>
+                    </div>
+                    {fromMe && r.state === 'yes' && (
+                      <button className="btn btn-dark" style={{ height: 38, marginTop: 8 }} onClick={() => markReturned(r)}>i returned it</button>
+                    )}
+                    {!fromMe && r.state === 'yes' && !r.return_requested_at && (
+                      <button className="btn btn-outline" style={{ height: 38, marginTop: 8 }} onClick={() => askBack(r)}>ask for it back</button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
-        )
-      })}
+        </>
+      )}
+
+      {message && <div className="toast" role="status">{message}</div>}
     </div>
   )
 }

@@ -30,9 +30,9 @@ export default function App() {
     else setMember(undefined)
   }, [session])
 
-  if (loading) return <p>loading...</p>
+  if (loading) return <p className="page muted">loading...</p>
   if (!session) return <Auth />
-  if (member === undefined) return <p>loading...</p>
+  if (member === undefined) return <p className="page muted">loading...</p>
   if (member === null) return <Setup onDone={() => loadMember(session.user.id)} />
   return <Home member={member} />
 }

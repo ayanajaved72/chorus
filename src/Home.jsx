@@ -4,6 +4,13 @@ import StatusBoard from './StatusBoard'
 import Chores from './Chores'
 import Borrow from './Borrow'
 import BorrowInbox from './BorrowInbox'
+import Icon from './Icons'
+
+const TABS = [
+  { id: 'home', label: 'home', icon: 'home' },
+  { id: 'borrow', label: 'borrow', icon: 'borrow' },
+  { id: 'settings', label: 'settings', icon: 'settings' },
+]
 
 export default function Home({ member }) {
   const [household, setHousehold] = useState(null)
@@ -21,43 +28,56 @@ export default function Home({ member }) {
     setTimeout(() => setCopied(false), 2000)
   }
 
-  if (!household) return <p>loading...</p>
-
-  const tabStyle = (t) => ({
-    flex: 1, padding: 12, border: 'none', background: 'none',
-    color: tab === t ? '#8B83FF' : 'inherit', fontWeight: tab === t ? 700 : 400,
-  })
+  if (!household) return <p className="page muted">loading...</p>
 
   return (
-    <div style={{ maxWidth: 400, margin: '24px auto', textAlign: 'left', paddingBottom: 90 }}>
-      <p style={{ margin: 0, opacity: 0.7 }}>{household.name}</p>
-      <h1 style={{ marginTop: 4 }}>hey {member.display_name.toLowerCase()}</h1>
+    <>
+      <main className="page">
+        <p className="eyebrow">{household.name}</p>
+        <h1>
+          {tab === 'home' && `hey ${member.display_name.toLowerCase()}`}
+          {tab === 'borrow' && 'can i borrow…'}
+          {tab === 'settings' && 'settings'}
+        </h1>
 
-      {tab === 'home' && (
-        <>
-          <BorrowInbox member={member} channelName={'inbox-home-' + member.household_id} />
-          <StatusBoard member={member} />
-          <Chores member={member} />
-        </>
-      )}
+        {tab === 'home' && (
+          <>
+            <div style={{ height: 16 }} />
+            <BorrowInbox member={member} channelName={'inbox-home-' + member.household_id} />
+            <StatusBoard member={member} />
+            <Chores member={member} />
+          </>
+        )}
 
-      {tab === 'borrow' && <Borrow member={member} />}
+        {tab === 'borrow' && <Borrow member={member} />}
 
-      {tab === 'settings' && (
-        <div>
-          <h3>invite code</h3>
-          <p style={{ fontSize: 32, letterSpacing: 4, margin: 0 }}>{household.invite_code}</p>
-          <button onClick={copyCode}>{copied ? 'copied ✓' : 'copy code'}</button>
-          <h3>account</h3>
-          <button onClick={() => supabase.auth.signOut()}>log out</button>
+        {tab === 'settings' && (
+          <div className="stack-lg" style={{ marginTop: 20 }}>
+            <div className="card-dark">
+              <p className="small" style={{ margin: 0, textAlign: 'center', color: '#C9C7D1' }}>invite code</p>
+              <p className="code-display">{household.invite_code}</p>
+              <button className={`btn btn-block ${copied ? 'btn-success' : ''}`} onClick={copyCode} style={{ height: 46 }}>
+                <Icon name={copied ? 'check' : 'copy'} size={18} />
+                {copied ? 'copied' : 'copy code'}
+              </button>
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>send this to your roommates so they can join {household.name}.</p>
+            <button className="btn btn-outline btn-block" onClick={() => supabase.auth.signOut()}>log out</button>
+          </div>
+        )}
+      </main>
+
+      <nav className="tabbar" aria-label="main">
+        <div className="tabbar-inner">
+          {TABS.map((t) => (
+            <button key={t.id} className={`tab ${tab === t.id ? 'active' : ''}`}
+              onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
+              <Icon name={t.icon} size={22} />
+              {t.label}
+            </button>
+          ))}
         </div>
-      )}
-
-      <nav style={{ position: 'fixed', bottom: 0, left: 0, right: 0, display: 'flex', borderTop: '1px solid #333', background: '#1b1b1f' }}>
-        <button style={tabStyle('home')} onClick={() => setTab('home')}>home</button>
-        <button style={tabStyle('borrow')} onClick={() => setTab('borrow')}>borrow</button>
-        <button style={tabStyle('settings')} onClick={() => setTab('settings')}>settings</button>
       </nav>
-    </div>
+    </>
   )
 }
