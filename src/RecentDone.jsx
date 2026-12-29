@@ -9,27 +9,53 @@ import { timeAgo, dayLabel, rangeLabel } from './time'
 
 const EMOJIS = ['🙏', '✨', '🔥']
 
-// press-and-hold detection (works for touch and mouse)
-function useLongPress(onLongPress, ms = 450) {
+// press-and-hold detection. uses touch events on phones (more reliable on iPhone)
+// and mouse events on laptops
+function useLongPress(onLongPress, ms = 400) {
   const timer = useRef(null)
   const fired = useRef(false)
-  const start = (arg) => {
+  const startPos = useRef(null)
+  const begin = (arg, x, y) => {
     fired.current = false
+    startPos.current = { x, y }
     clearTimeout(timer.current)
     timer.current = setTimeout(() => { fired.current = true; onLongPress(arg) }, ms)
   }
   const cancel = () => clearTimeout(timer.current)
   return {
     bind: (arg) => ({
-      onPointerDown: () => start(arg),
-      onPointerUp: cancel,
-      onPointerLeave: cancel,
-      onPointerCancel: cancel,
-      onContextMenu: (e) => { e.preventDefault(); fired.current = true; onLongPress(arg) },
+      onTouchStart: (e) => begin(arg, e.touches[0].clientX, e.touches[0].clientY),
+      onTouchMove: (e) => {
+        const p = startPos.current
+        if (p && Math.hypot(e.touches[0].clientX - p.x, e.touches[0].clientY - p.y) > 10) cancel()
+      },
+      onTouchEnd: (e) => { cancel(); if (fired.current) e.preventDefault() },
+      onTouchCancel: cancel,
+      onMouseDown: (e) => begin(arg, e.clientX, e.clientY),
+      onMouseUp: cancel,
+      onMouseLeave: cancel,
+      onContextMenu: (e) => { e.preventDefault(); cancel(); fired.current = true; onLongPress(arg) },
     }),
     // true right after a long press, so the tap that ends it doesn't also toggle the reaction
     consumed: () => { const f = fired.current; fired.current = false; return f },
   }
+}
+
+// small overlapping photos of who reacted. tap to see the full list
+function ReactorStack({ list, onOpen }) {
+  const { byId } = useHouse()
+  const people = [...new Set(list.map((r) => r.member_id))]
+  if (people.length === 0) return null
+  return (
+    <button className="reactor-stack" onClick={onOpen} aria-label={`see who reacted (${people.length})`}>
+      {people.slice(0, 3).map((id, i) => (
+        <span key={id} style={{ marginLeft: i ? -8 : 0, borderRadius: '50%', border: '2px solid #fff', display: 'flex' }}>
+          <Avatar person={byId[id]} size={22} />
+        </span>
+      ))}
+      {people.length > 3 && <span className="tiny muted" style={{ marginLeft: 4 }}>+{people.length - 3}</span>}
+    </button>
+  )
 }
 
 // who reacted, grouped by emoji (the one you held first)
@@ -80,6 +106,7 @@ function Reactions({ completion, reactions, onToggle }) {
             {e} {forThis.filter((r) => r.emoji === e).length}
           </button>
         ))}
+        <ReactorStack list={forThis} onOpen={() => setShowWho(forThis[0].emoji)} />
         {sheet}
       </div>
     )
@@ -100,6 +127,7 @@ function Reactions({ completion, reactions, onToggle }) {
           </button>
         )
       })}
+      <ReactorStack list={forThis} onOpen={() => setShowWho(forThis[0].emoji)} />
       {sheet}
     </div>
   )
