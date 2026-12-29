@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { supabase } from './supabaseClient'
 import { useHouse } from './house'
 import Avatar from './Avatar'
@@ -9,22 +9,78 @@ import { timeAgo, dayLabel, rangeLabel } from './time'
 
 const EMOJIS = ['🙏', '✨', '🔥']
 
-// reaction buttons under a finished chore
+// press-and-hold detection (works for touch and mouse)
+function useLongPress(onLongPress, ms = 450) {
+  const timer = useRef(null)
+  const fired = useRef(false)
+  const start = (arg) => {
+    fired.current = false
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => { fired.current = true; onLongPress(arg) }, ms)
+  }
+  const cancel = () => clearTimeout(timer.current)
+  return {
+    bind: (arg) => ({
+      onPointerDown: () => start(arg),
+      onPointerUp: cancel,
+      onPointerLeave: cancel,
+      onPointerCancel: cancel,
+      onContextMenu: (e) => { e.preventDefault(); fired.current = true; onLongPress(arg) },
+    }),
+    // true right after a long press, so the tap that ends it doesn't also toggle the reaction
+    consumed: () => { const f = fired.current; fired.current = false; return f },
+  }
+}
+
+// who reacted, grouped by emoji (the one you held first)
+function WhoReacted({ list, first, onClose }) {
+  const { byId, nameOf } = useHouse()
+  const emojis = [first, ...EMOJIS.filter((e) => e !== first)].filter((e) => list.some((r) => r.emoji === e))
+  return (
+    <Sheet title="reactions" onClose={onClose}>
+      <div className="row">
+        <h2 className="title grow" style={{ fontSize: 22, margin: 0 }}>reactions</h2>
+        <button className="icon-btn" onClick={onClose} aria-label="close"><Icon name="close" /></button>
+      </div>
+      {emojis.map((e) => (
+        <div key={e}>
+          <div className="section-head" style={{ marginTop: 18 }}><h2>{e} {list.filter((r) => r.emoji === e).length}</h2></div>
+          <div className="card" style={{ padding: '2px 14px' }}>
+            {list.filter((r) => r.emoji === e).map((r) => (
+              <div key={r.member_id} className="history-item" style={{ alignItems: 'center', padding: '10px 0' }}>
+                <Avatar person={byId[r.member_id]} size={34} />
+                <span className="grow" style={{ fontSize: 15 }}>{nameOf(r.member_id)}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </Sheet>
+  )
+}
+
+// reaction buttons under a finished chore. tap to react, hold to see who reacted
 function Reactions({ completion, reactions, onToggle }) {
   const { member } = useHouse()
+  const [showWho, setShowWho] = useState(null) // emoji to show first, or null
+  const press = useLongPress((emoji) => setShowWho(emoji))
   const mineDone = completion.member_id === member.id
   const forThis = reactions.filter((r) => r.completion_id === completion.id)
+  const sheet = showWho && <WhoReacted list={forThis} first={showWho} onClose={() => setShowWho(null)} />
 
   if (mineDone) {
-    // you can't thank yourself, but you can see who thanked you
+    // you can't thank yourself, so tapping just shows who thanked you
     if (forThis.length === 0) return null
     return (
       <div className="row" style={{ gap: 6, marginTop: 6 }}>
         {EMOJIS.filter((e) => forThis.some((r) => r.emoji === e)).map((e) => (
-          <span key={e} className="chip" style={{ height: 28, display: 'inline-flex', alignItems: 'center', background: '#fff', border: '1px solid var(--line)', color: 'var(--ink)' }}>
+          <button key={e} className="chip reaction-chip" onClick={() => setShowWho(e)}
+            aria-label={`see who sent ${e}`}
+            style={{ height: 32, minWidth: 44, background: '#fff', border: '1px solid var(--line)', color: 'var(--ink)' }}>
             {e} {forThis.filter((r) => r.emoji === e).length}
-          </span>
+          </button>
         ))}
+        {sheet}
       </div>
     )
   }
@@ -35,14 +91,16 @@ function Reactions({ completion, reactions, onToggle }) {
         const count = forThis.filter((r) => r.emoji === e).length
         const mine = forThis.some((r) => r.emoji === e && r.member_id === member.id)
         return (
-          <button key={e} className="chip" onClick={() => onToggle(completion, e, mine)} aria-pressed={mine}
-            aria-label={`${mine ? 'remove' : 'send'} ${e}`}
+          <button key={e} className="chip reaction-chip" {...(count > 0 ? press.bind(e) : {})}
+            onClick={() => { if (!press.consumed()) onToggle(completion, e, mine) }}
+            aria-pressed={mine} aria-label={`${mine ? 'remove' : 'send'} ${e}${count ? `, ${count} so far. hold to see who` : ''}`}
             style={{ height: 32, minWidth: 44, background: mine ? 'var(--accent-soft)' : '#fff',
               border: `1px solid ${mine ? '#C9C3F2' : 'var(--line)'}`, color: 'var(--ink)' }}>
             {e}{count > 0 ? ` ${count}` : ''}
           </button>
         )
       })}
+      {sheet}
     </div>
   )
 }
