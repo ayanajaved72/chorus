@@ -1,27 +1,40 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { HouseProvider, useHouse } from './house'
 import StatusBoard from './StatusBoard'
 import Chores from './Chores'
+import RecentDone from './RecentDone'
+import Supplies from './Supplies'
 import Borrow from './Borrow'
 import BorrowInbox from './BorrowInbox'
-import Icon from './Icons'
 import RotationSettings from './RotationSettings'
+import Profile from './Profile'
+import { NotificationSettings, NotificationPrompt } from './Notifications'
+import Avatar from './Avatar'
+import Icon from './Icons'
 
 const TABS = [
-  { id: 'home', label: 'home', icon: 'home' },
-  { id: 'borrow', label: 'borrow', icon: 'borrow' },
-  { id: 'settings', label: 'settings', icon: 'settings' },
+  { id: 'home', label: 'home', icon: 'home', title: null },
+  { id: 'list', label: 'list', icon: 'list', title: 'we’re out of…' },
+  { id: 'borrow', label: 'borrow', icon: 'borrow', title: 'can i borrow…' },
+  { id: 'settings', label: 'settings', icon: 'settings', title: 'settings' },
 ]
 
-export default function Home({ member }) {
+function Screens() {
+  const { h, member, me } = useHouse()
   const [household, setHousehold] = useState(null)
-  const [tab, setTab] = useState('home') // 'home' | 'borrow' | 'settings'
+  const [tab, setTab] = useState('home')
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    supabase.from('households').select('name, invite_code').eq('id', member.household_id).single()
+    supabase.from('households').select('name, invite_code').eq('id', h).single()
       .then(({ data }) => setHousehold(data))
-  }, [member.household_id])
+  }, [h])
+
+  function go(t) {
+    setTab(t)
+    window.scrollTo(0, 0)
+  }
 
   async function copyCode() {
     await navigator.clipboard.writeText(household.invite_code)
@@ -30,30 +43,42 @@ export default function Home({ member }) {
   }
 
   if (!household) return <p className="page muted">loading...</p>
+  const current = TABS.find((t) => t.id === tab)
 
   return (
     <>
       <main className="page">
-        <p className="eyebrow">{household.name}</p>
-        <h1>
-          {tab === 'home' && `hey ${member.display_name.toLowerCase()}`}
-          {tab === 'borrow' && 'can i borrow…'}
-          {tab === 'settings' && 'settings'}
-        </h1>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <div className="grow">
+            <p className="eyebrow">{household.name}</p>
+            <h1>{current.title ?? `hey ${(me.display_name ?? member.display_name).toLowerCase()}`}</h1>
+          </div>
+          {tab === 'home' && (
+            <button onClick={() => go('settings')} aria-label="your profile" style={{ padding: 0, border: 0, background: 'none', borderRadius: '50%' }}>
+              <Avatar person={me} size={44} />
+            </button>
+          )}
+        </div>
 
         {tab === 'home' && (
           <>
             <div style={{ height: 16 }} />
-            <BorrowInbox member={member} channelName={'inbox-home-' + member.household_id} />
-            <StatusBoard member={member} />
-            <Chores member={member} />
+            <NotificationPrompt />
+            <BorrowInbox channelName={'inbox-home-' + h} />
+            <StatusBoard />
+            <Chores />
+            <RecentDone />
           </>
         )}
+
+        {tab === 'list' && <Supplies />}
 
         {tab === 'borrow' && <Borrow member={member} />}
 
         {tab === 'settings' && (
           <div className="stack-lg" style={{ marginTop: 20 }}>
+            <Profile />
+            <NotificationSettings />
             <RotationSettings member={member} />
             <div className="section-head" style={{ margin: '8px 0 -10px' }}><h2>invite your roommates</h2></div>
             <div className="card-dark">
@@ -74,7 +99,7 @@ export default function Home({ member }) {
         <div className="tabbar-inner">
           {TABS.map((t) => (
             <button key={t.id} className={`tab ${tab === t.id ? 'active' : ''}`}
-              onClick={() => setTab(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
+              onClick={() => go(t.id)} aria-current={tab === t.id ? 'page' : undefined}>
               <Icon name={t.icon} size={22} />
               {t.label}
             </button>
@@ -82,5 +107,13 @@ export default function Home({ member }) {
         </div>
       </nav>
     </>
+  )
+}
+
+export default function Home({ member }) {
+  return (
+    <HouseProvider member={member}>
+      <Screens />
+    </HouseProvider>
   )
 }

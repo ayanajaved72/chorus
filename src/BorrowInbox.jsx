@@ -1,26 +1,19 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
-import Icon from './Icons'
-
-function timeAgo(iso) {
-  const mins = Math.floor((Date.now() - new Date(iso)) / 60000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins} min ago`
-  const hrs = Math.floor(mins / 60)
-  return hrs < 24 ? `${hrs}h ago` : `${Math.floor(hrs / 24)}d ago`
-}
+import { useHouse } from './house'
+import Avatar from './Avatar'
+import { timeAgo } from './time'
 
 // shows (1) borrow requests waiting on YOU and (2) things someone wants back from you
-export default function BorrowInbox({ member, channelName }) {
-  const h = member.household_id
+export default function BorrowInbox({ channelName }) {
+  const { h, member, byId } = useHouse()
+  const names = Object.fromEntries(Object.values(byId).map((m) => [m.id, m.display_name]))
   const [incoming, setIncoming] = useState([])
   const [owed, setOwed] = useState([])
-  const [names, setNames] = useState({})
   const [message, setMessage] = useState('')
 
   async function load() {
-    const [m, inc, own] = await Promise.all([
-      supabase.from('members').select('id, display_name').eq('household_id', h),
+    const [inc, own] = await Promise.all([
       supabase.from('borrow_requests').select('*')
         .eq('to_member', member.id).eq('state', 'pending')
         .order('created_at', { ascending: false }),
@@ -29,7 +22,6 @@ export default function BorrowInbox({ member, channelName }) {
         .not('return_requested_at', 'is', null)
         .order('return_requested_at', { ascending: false }),
     ])
-    setNames(Object.fromEntries((m.data ?? []).map((x) => [x.id, x.display_name])))
     setIncoming(inc.data ?? [])
     setOwed(own.data ?? [])
   }
@@ -74,7 +66,7 @@ export default function BorrowInbox({ member, channelName }) {
       {owed.map((r) => (
         <div key={r.id} className="card-alert">
           <div className="row" style={{ alignItems: 'flex-start' }}>
-            <span className="icon-box" style={{ background: 'var(--ping-bg)', color: 'var(--ping-ink)' }}><Icon name="borrow" /></span>
+            <Avatar person={byId[r.to_member]} size={40} />
             <div className="grow">
               <div className="bold">{names[r.to_member]} wants this back: {r.item}</div>
               <div className="small muted">asked {timeAgo(r.return_requested_at)}</div>
@@ -87,7 +79,7 @@ export default function BorrowInbox({ member, channelName }) {
       {incoming.map((r) => (
         <div key={r.id} className="card-alert">
           <div className="row" style={{ alignItems: 'flex-start' }}>
-            <span className="icon-box" style={{ background: 'var(--ping-bg)', color: 'var(--ping-ink)' }}><Icon name="borrow" /></span>
+            <Avatar person={byId[r.from_member]} size={40} />
             <div className="grow">
               <div className="bold">{names[r.from_member]} wants to borrow: {r.item}</div>
               <div className="small muted">

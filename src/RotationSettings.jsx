@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import Icon from './Icons'
+import Avatar from './Avatar'
+import { useHouse } from './house'
 import { DAYS, hourLabel } from './rotation'
 
 const ZONES = [
@@ -18,6 +20,7 @@ const EVERY = [
 
 export default function RotationSettings({ member }) {
   const h = member.household_id
+  const { byId } = useHouse()
   const [members, setMembers] = useState([])
   const [saved, setSaved] = useState(null) // schedule as it is in the database
   const [every, setEvery] = useState('week')
@@ -148,7 +151,8 @@ export default function RotationSettings({ member }) {
       <div className="stack">
         {members.map((m, i) => (
           <div key={m.id} className="card row" style={{ padding: '10px 12px', opacity: m.away ? 0.75 : 1 }}>
-            <span className="small muted" style={{ width: 16, textAlign: 'center' }}>{i + 1}</span>
+            <span className="small muted" style={{ width: 12, textAlign: 'center' }}>{i + 1}</span>
+            <Avatar person={byId[m.id] ?? m} size={30} />
             <span className="grow bold" style={{ fontSize: 15 }}>
               {m.display_name}{m.id === member.id ? ' (you)' : ''}
               {m.away && <span className="tiny muted" style={{ fontWeight: 400 }}> · away</span>}

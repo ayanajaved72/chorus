@@ -12,6 +12,8 @@ export default defineConfig({
       srcDir: 'src',
       filename: 'sw.js',
       registerType: 'autoUpdate',
+      // also run the service worker on localhost so you can test notifications while developing
+      devOptions: { enabled: true, type: 'module' },
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'chorus',

@@ -1,49 +1,45 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
+import { useHouse } from './house'
 import Icon, { choreIcon } from './Icons'
+import Avatar from './Avatar'
 import { ChoreSheet, AddChoreSheet } from './ChoreSheets'
 import { rotationLabel, periodWords } from './rotation'
+import { timeAgo } from './time'
 
 const COOLDOWN_MIN = 30 // can't re-ping the same chore for 30 min
 const STATE_LABEL = { sent: 'waiting', on_it: 'on it', later: 'in an hour' }
 
-function timeAgo(iso) {
-  const mins = Math.floor((Date.now() - new Date(iso)) / 60000)
-  if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins} min ago`
-  const hrs = Math.floor(mins / 60)
-  return hrs < 24 ? `${hrs}h ago` : `${Math.floor(hrs / 24)}d ago`
-}
-
-export default function Chores({ member }) {
+export default function Chores() {
+  const { h, member, byId, nameOf } = useHouse()
   const [chores, setChores] = useState([])
   const [pings, setPings] = useState([]) // open pings (not done yet)
-  const [names, setNames] = useState({})
+  const [done, setDone] = useState([]) // chores marked done this period
   const [settings, setSettings] = useState(null) // rotation schedule
   const [swaps, setSwaps] = useState([]) // this period's cover requests
   const [sheet, setSheet] = useState(null) // null | { type: 'chore', id } | { type: 'add' }
   const [message, setMessage] = useState('')
   const [, setTick] = useState(0)
-  const h = member.household_id
 
   async function load() {
-    const [c, p, m, hh, per, sw] = await Promise.all([
+    const { data: per } = await supabase.rpc('current_period', { h })
+    const [c, p, hh, sw, comp] = await Promise.all([
       supabase.rpc('chore_owners', { h }),
       supabase.from('pings')
         .select('id, chore_id, from_member, to_member, state, created_at')
         .eq('household_id', h).neq('state', 'done')
         .order('created_at', { ascending: false }),
-      supabase.from('members').select('id, display_name').eq('household_id', h),
       supabase.from('households').select('rotation_every, rotation_dow, rotation_hour').eq('id', h).single(),
-      supabase.rpc('current_period', { h }),
-      supabase.from('chore_swaps').select('*').eq('household_id', h).in('state', ['open', 'accepted'])
-        .order('created_at', { ascending: false }),
+      supabase.from('chore_swaps').select('*').eq('household_id', h).eq('period', per)
+        .in('state', ['open', 'accepted']).order('created_at', { ascending: false }),
+      supabase.from('chore_completions').select('id, chore_id, member_id, created_at')
+        .eq('household_id', h).eq('period', per).order('created_at', { ascending: false }),
     ])
     setChores(c.data ?? [])
     setPings(p.data ?? [])
-    setNames(Object.fromEntries((m.data ?? []).map((x) => [x.id, x.display_name])))
     setSettings(hh.data)
-    setSwaps((sw.data ?? []).filter((s) => s.period === per.data))
+    setSwaps(sw.data ?? [])
+    setDone(comp.data ?? [])
   }
 
   useEffect(() => {
@@ -55,8 +51,10 @@ export default function Chores({ member }) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pings', filter }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chores', filter }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chore_swaps', filter }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chore_completions', filter }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'chore_overrides' }, load)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'households', filter: `id=eq.${h}` }, load)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'members', filter }, load)
       .subscribe()
     const timer = setInterval(() => setTick((t) => t + 1), 60000) // keeps "x min ago" fresh
     return () => { supabase.removeChannel(channel); clearInterval(timer) }
@@ -81,8 +79,13 @@ export default function Chores({ member }) {
     const { error } = await supabase.from('pings')
       .update({ state, responded_at: new Date().toISOString() })
       .eq('chore_id', choreId).neq('state', 'done')
-    if (error) flash("didn't save, try again")
-    else flash(state === 'done' ? 'marked done ✓' : state === 'on_it' ? 'told them you\u2019re on it ✓' : 'told them in an hour ✓')
+    flash(error ? "didn't save, try again" : state === 'on_it' ? 'told them you\u2019re on it ✓' : 'told them in an hour ✓')
+  }
+
+  async function markDone(chore) {
+    const { error } = await supabase.rpc('complete_chore', { c: chore.chore_id })
+    flash(error ? "didn't save, try again" : `${chore.chore_name.toLowerCase()} done ✓ nice`)
+    load()
   }
 
   async function cover(swap) {
@@ -99,7 +102,6 @@ export default function Chores({ member }) {
   }
 
   const words = periodWords(settings?.rotation_every)
-  const nameOf = (id) => (id === member.id ? 'you' : names[id] ?? 'someone')
   const choreName = (id) => (chores.find((c) => c.chore_id === id)?.chore_name ?? 'a chore').toLowerCase()
 
   // your chores first
@@ -111,7 +113,7 @@ export default function Chores({ member }) {
   function coverInfo(chore) {
     const s = swaps.find((x) => x.state === 'accepted' && x.chore_id === chore.chore_id)
     if (!s || !chore.swapped) return null
-    return s.accepter === member.id ? `you're covering for ${names[s.requester]}` : `${nameOf(s.accepter)} covering for ${nameOf(s.requester)}`
+    return s.accepter === member.id ? `you're covering for ${nameOf(s.requester)}` : `${nameOf(s.accepter)} covering for ${nameOf(s.requester)}`
   }
 
   const openChore = sheet?.type === 'chore' ? chores.find((c) => c.chore_id === sheet.id) : null
@@ -134,9 +136,9 @@ export default function Chores({ member }) {
           ) : (
             <div key={s.id} className="card-swap stack">
               <div className="row" style={{ alignItems: 'flex-start' }}>
-                <span className="icon-box" style={{ background: '#fff' }}><Icon name="swap" /></span>
+                <Avatar person={byId[s.requester]} size={40} />
                 <div className="grow">
-                  <div className="bold">{names[s.requester]} needs someone to cover {choreName(s.chore_id)} {words.now}</div>
+                  <div className="bold">{nameOf(s.requester)} needs someone to cover {choreName(s.chore_id)} {words.now}</div>
                   <div className="small muted">they’ll do your chore {words.next} in return</div>
                 </div>
               </div>
@@ -146,8 +148,8 @@ export default function Chores({ member }) {
           {myAccepted.map((s) => (
             <div key={s.id} className="card-swap small">
               {s.requester === member.id
-                ? <>✓ <b>{names[s.accepter]}</b> is covering your {choreName(s.chore_id)} {words.now}. you’re doing their chore {words.next}.</>
-                : <>✓ you’re covering <b>{names[s.requester]}</b>’s {choreName(s.chore_id)} {words.now}. they’re doing your chore {words.next}.</>}
+                ? <>✓ <b>{nameOf(s.accepter)}</b> is covering your {choreName(s.chore_id)} {words.now}. you’re doing their chore {words.next}.</>
+                : <>✓ you’re covering <b>{nameOf(s.requester)}</b>’s {choreName(s.chore_id)} {words.now}. they’re doing your chore {words.next}.</>}
             </div>
           ))}
         </div>
@@ -157,8 +159,10 @@ export default function Chores({ member }) {
         {ordered.map((c) => {
           const mine = c.owner_member_id === member.id
           const latest = pings.find((p) => p.chore_id === c.chore_id)
+          const lastDone = done.find((d) => d.chore_id === c.chore_id)
           const coolingDown = latest && Date.now() - new Date(latest.created_at) < COOLDOWN_MIN * 60000
           const info = coverInfo(c)
+          const tag = { display: 'block', width: 'fit-content' }
 
           return (
             <div key={c.chore_id} className="card" style={mine && latest ? { borderColor: '#F3C9AE', background: '#FFF8F3' } : undefined}>
@@ -168,12 +172,18 @@ export default function Chores({ member }) {
                   <span className="icon-box"><Icon name={choreIcon(c.chore_name, c.icon)} /></span>
                   <span className="grow">
                     <span className="bold" style={{ display: 'block', fontSize: 15 }}>{c.chore_name}</span>
-                    <span className="small muted">
+                    <span className="small muted row" style={{ gap: 6, marginTop: 2 }}>
+                      {c.owner_member_id && <Avatar person={byId[c.owner_member_id]} size={18} />}
                       {!c.owner_member_id ? 'no one (everyone’s away)' : mine ? `you ${words.now}` : c.owner_name}
                     </span>
-                    {info && <span className="tag-ping" style={{ display: 'block', width: 'fit-content', background: 'var(--accent-soft)', color: 'var(--accent)' }}>{info}</span>}
+                    {info && <span className="tag-ping" style={{ ...tag, background: 'var(--accent-soft)', color: 'var(--accent)' }}>{info}</span>}
+                    {lastDone && !latest && (
+                      <span className="tag-ping" style={{ ...tag, background: 'var(--green-soft)', color: 'var(--green)' }}>
+                        done {timeAgo(lastDone.created_at)}{lastDone.member_id !== c.owner_member_id ? ` by ${nameOf(lastDone.member_id)}` : ''} ✓
+                      </span>
+                    )}
                     {latest && (
-                      <span className="tag-ping" style={{ display: 'block', width: 'fit-content' }}>
+                      <span className="tag-ping" style={tag}>
                         {mine
                           ? `${nameOf(latest.from_member)} pinged you ${timeAgo(latest.created_at)}`
                           : `pinged ${timeAgo(latest.created_at)} · ${STATE_LABEL[latest.state]}`}
@@ -187,6 +197,11 @@ export default function Chores({ member }) {
                     {coolingDown ? 'pinged' : 'ping'}
                   </button>
                 )}
+                {mine && !latest && (
+                  <button className="btn btn-outline" onClick={() => markDone(c)} aria-label={`mark ${c.chore_name} done`}>
+                    <Icon name="check" size={16} strokeWidth={2.2} />done
+                  </button>
+                )}
               </div>
 
               {mine && latest && (
@@ -195,7 +210,7 @@ export default function Chores({ member }) {
                     onClick={() => respond(c.chore_id, 'on_it')} disabled={latest.state === 'on_it'} style={{ opacity: 1 }}>on it</button>
                   <button className={`btn btn-square ${latest.state === 'later' ? '' : 'btn-outline'}`}
                     onClick={() => respond(c.chore_id, 'later')} disabled={latest.state === 'later'} style={{ opacity: 1 }}>in an hour</button>
-                  <button className="btn btn-square btn-dark" onClick={() => respond(c.chore_id, 'done')}>done</button>
+                  <button className="btn btn-square btn-dark" onClick={() => markDone(c)}>done</button>
                 </div>
               )}
             </div>
@@ -211,7 +226,6 @@ export default function Chores({ member }) {
         <ChoreSheet
           key={openChore.chore_id}
           chore={openChore}
-          member={member}
           words={words}
           mySwap={openSwaps.find((s) => s.chore_id === openChore.chore_id && s.requester === member.id)}
           coverInfo={coverInfo(openChore)}

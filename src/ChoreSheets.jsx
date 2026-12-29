@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { supabase } from './supabaseClient'
 import Icon, { choreIcon, CHORE_ICONS } from './Icons'
+import { useHouse } from './house'
+import Avatar from './Avatar'
+import { dayLabel } from './time'
 
 // a panel that slides up from the bottom; tap outside or press Esc to close
 export function Sheet({ title, onClose, children }) {
@@ -21,8 +24,17 @@ export function Sheet({ title, onClose, children }) {
 }
 
 // details for one chore: who has it, instructions, cover request, remove
-export function ChoreSheet({ chore, member, words, mySwap, coverInfo, onClose, onDone }) {
+export function ChoreSheet({ chore, words, mySwap, coverInfo, onClose, onDone }) {
+  const { member, byId, nameOf } = useHouse()
   const mine = chore.owner_member_id === member.id
+  const [history, setHistory] = useState(null)
+
+  // the last few times this chore was done
+  useEffect(() => {
+    supabase.from('chore_completions').select('id, member_id, created_at')
+      .eq('chore_id', chore.chore_id).order('created_at', { ascending: false }).limit(6)
+      .then(({ data }) => setHistory(data ?? []))
+  }, [chore.chore_id])
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(chore.description ?? '')
   const [agreed, setAgreed] = useState(false)
@@ -113,6 +125,21 @@ export function ChoreSheet({ chore, member, words, mySwap, coverInfo, onClose, o
             </div>
           )}
         </>
+      )}
+
+      {/* history */}
+      <div className="section-head"><h2>recently done</h2></div>
+      {history && history.length === 0 && <p className="small muted" style={{ margin: 0 }}>not marked done yet.</p>}
+      {history && history.length > 0 && (
+        <div className="card" style={{ padding: '4px 14px' }}>
+          {history.map((d) => (
+            <div key={d.id} className="history-item" style={{ alignItems: 'center', padding: '10px 0' }}>
+              <Avatar person={byId[d.member_id]} size={28} />
+              <span className="grow small">{nameOf(d.member_id)}</span>
+              <span className="tiny muted">{dayLabel(d.created_at)}</span>
+            </div>
+          ))}
+        </div>
       )}
 
       {error && <p className="error" style={{ marginTop: 12 }}>{error}</p>}

@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { supabase } from './supabaseClient'
+import { useHouse } from './house'
+import Avatar from './Avatar'
 
 // change `text` to rename a status; leave `key` alone (the database checks it)
 const PRESETS = [
@@ -29,39 +31,24 @@ function dotColor(key) {
   return PRESETS.find((p) => p.key === key)?.dot ?? '#8A8794'
 }
 
-export default function StatusBoard({ member }) {
-  const [members, setMembers] = useState([])
+export default function StatusBoard() {
+  const { member, members, byId, reloadMembers } = useHouse()
   const [editing, setEditing] = useState(false)
   const [picked, setPicked] = useState('home')
   const [custom, setCustom] = useState('')
   const [clearAfter, setClearAfter] = useState('2h')
   const [message, setMessage] = useState('')
-  const householdId = member.household_id
-
-  async function load() {
-    const { data } = await supabase
-      .from('members')
-      .select('id, display_name, status_key, status_text, status_expires_at')
-      .eq('household_id', householdId)
-      .order('rotation_position')
-    setMembers(data ?? [])
-  }
-
-  useEffect(() => {
-    load()
-    // live updates: reload whenever anyone in the apartment changes their row
-    const channel = supabase
-      .channel('members-' + householdId)
-      .on('postgres_changes',
-        { event: '*', schema: 'public', table: 'members', filter: `household_id=eq.${householdId}` },
-        load)
-      .subscribe()
-    return () => { supabase.removeChannel(channel) }
-  }, [householdId])
 
   function flash(text) {
     setMessage(text)
     setTimeout(() => setMessage(''), 2500)
+  }
+
+  function toggleEditing() {
+    // start from your current status when opening
+    const mine = byId[member.id]
+    if (!editing && mine && PRESETS.some((p) => p.key === mine.status_key)) setPicked(mine.status_key)
+    setEditing(!editing)
   }
 
   async function save(clear = false) {
@@ -78,6 +65,7 @@ export default function StatusBoard({ member }) {
     flash(clear ? 'status cleared' : 'status updated ✓')
     setEditing(false)
     setCustom('')
+    reloadMembers()
   }
 
   // you first, then everyone else
@@ -87,12 +75,7 @@ export default function StatusBoard({ member }) {
     <section>
       <div className="section-head" style={{ marginTop: 8 }}>
         <h2>who's home</h2>
-        <button className="link-btn" onClick={() => {
-          // start from your current status when opening
-          const mine = members.find((m) => m.id === member.id)
-          if (!editing && mine && PRESETS.some((p) => p.key === mine.status_key)) setPicked(mine.status_key)
-          setEditing(!editing)
-        }}>{editing ? 'cancel' : 'set mine'}</button>
+        <button className="link-btn" onClick={toggleEditing}>{editing ? 'cancel' : 'set mine'}</button>
       </div>
 
       <div className="grid-3">
@@ -100,11 +83,16 @@ export default function StatusBoard({ member }) {
           const s = currentStatus(m)
           return (
             <div key={m.id} className="status-card">
-              <div className="name">
-                <span className="dot" style={{ background: s ? dotColor(m.status_key) : '#C9C6BE' }} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.id === member.id ? 'you' : m.display_name}</span>
+              <Avatar person={byId[m.id]} size={32} />
+              <div className="name" style={{ marginTop: 8 }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {m.id === member.id ? 'you' : m.display_name}
+                </span>
               </div>
-              <div className="text">{s ?? 'no status'}</div>
+              <div className="text row" style={{ gap: 6, alignItems: 'baseline', marginTop: 2 }}>
+                <span className="dot" style={{ background: s ? dotColor(m.status_key) : '#C9C6BE', transform: 'translateY(-1px)' }} />
+                <span>{m.away ? 'away' : s ?? 'no status'}</span>
+              </div>
             </div>
           )
         })}
