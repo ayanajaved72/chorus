@@ -5,6 +5,7 @@ import Chores from './Chores'
 import Borrow from './Borrow'
 import BorrowInbox from './BorrowInbox'
 import Icon from './Icons'
+import RotationSettings from './RotationSettings'
 
 const TABS = [
   { id: 'home', label: 'home', icon: 'home' },
@@ -53,6 +54,8 @@ export default function Home({ member }) {
 
         {tab === 'settings' && (
           <div className="stack-lg" style={{ marginTop: 20 }}>
+            <RotationSettings member={member} />
+            <div className="section-head" style={{ margin: '8px 0 -10px' }}><h2>invite your roommates</h2></div>
             <div className="card-dark">
               <p className="small" style={{ margin: 0, textAlign: 'center', color: '#C9C7D1' }}>invite code</p>
               <p className="code-display">{household.invite_code}</p>

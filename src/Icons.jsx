@@ -10,7 +10,22 @@ const PATHS = {
   newHome: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM12 11v6M9 14h6',
   join: 'M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3',
   copy: 'M9 9h10v10H9zM5 15V5h10',
+  bathroom: 'M4 12h16v2a6 6 0 0 1-6 6h-4a6 6 0 0 1-6-6zM6 12V5a2 2 0 0 1 4 0',
+  laundry: 'M5 3h14v18H5zM5 7h14M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
+  fridge: 'M6 3h12v18H6zM6 10h12M9 6v2M9 13v3',
+  sparkle: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5L18 18M6 18l2.5-2.5M15.5 8.5L18 6',
+  plant: 'M12 21v-8M12 13c0-4 3-6 7-6 0 4-3 6-7 6zM12 15c0-3-2-5-6-5 0 3 2 5 6 5zM8 21h8',
+  groceries: 'M5 8h14l-1 12H6zM9 8a3 3 0 0 1 6 0',
+  plus: 'M12 5v14M5 12h14',
+  close: 'M6 6l12 12M18 6L6 18',
+  up: 'M6 15l6-6 6 6',
+  down: 'M6 9l6 6 6-6',
+  swap: 'M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7',
+  chevron: 'M9 6l6 6-6 6',
 }
+
+// icons people can pick for a new chore
+export const CHORE_ICONS = ['trash', 'dishes', 'floors', 'bathroom', 'laundry', 'fridge', 'groceries', 'plant', 'sparkle']
 
 export default function Icon({ name, size = 20, strokeWidth = 1.8 }) {
   return (
@@ -21,8 +36,9 @@ export default function Icon({ name, size = 20, strokeWidth = 1.8 }) {
   )
 }
 
-// picks an icon from a chore's name
-export function choreIcon(name = '') {
+// uses the chore's saved icon, or guesses one from its name
+export function choreIcon(name = '', saved) {
+  if (saved && PATHS[saved]) return saved
   const n = name.toLowerCase()
   if (n.includes('trash')) return 'trash'
   if (n.includes('dish')) return 'dishes'
